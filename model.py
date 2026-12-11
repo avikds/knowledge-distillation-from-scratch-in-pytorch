@@ -32,3 +32,49 @@ def softmax_with_temperature(logits, T=1.0):
 
     return probabilities
 
+# Step 2 - ensemble_soft_targets
+def ensemble_soft_targets(logits_list, T=1.0, kind="arithmetic"):
+    """
+    Generate soft targets by combining predictions from an ensemble
+    of models using either the arithmetic or geometric mean.
+
+    Args:
+        logits_list (list[torch.Tensor]): List of logits tensors from K
+            models. All tensors must have the same shape (batch, classes).
+        T (float): Positive temperature used to soften the probabilities.
+        kind (str): Aggregation method, either "arithmetic" or "geometric".
+
+    Returns:
+        torch.Tensor: Combined probability distribution of shape
+            (batch, classes), with each row summing to 1.
+
+    Raises:
+        ValueError: If the ensemble is empty or an unsupported aggregation
+            method is specified.
+    """
+    if not logits_list:
+        raise ValueError("logits_list must contain at least one model.")
+
+    if kind not in ("arithmetic", "geometric"):
+        raise ValueError(
+            "kind must be either 'arithmetic' or 'geometric'."
+        )
+
+    # Convert each model's logits into temperature-scaled probabilities.
+    probabilities = torch.stack(
+        [softmax_with_temperature(logits, T) for logits in logits_list],
+        dim=0
+    )
+
+    if kind == "arithmetic":
+        # Compute the element-wise arithmetic mean across all models.
+        return probabilities.mean(dim=0)
+
+    # Compute the mean log-probability for each class.
+    mean_log_probs = torch.log(probabilities).mean(dim=0)
+
+    # Normalize the geometric mean using softmax.
+    # This is mathematically equivalent to exponentiating the mean
+    # log-probabilities and dividing by their sum.
+    return torch.softmax(mean_log_probs, dim=-1)
+

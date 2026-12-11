@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** softmax_with_temperature
+- [x] **2.** ensemble_soft_targets
 
 ---
 
