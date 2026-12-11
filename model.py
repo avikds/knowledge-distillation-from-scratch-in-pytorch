@@ -78,3 +78,31 @@ def ensemble_soft_targets(logits_list, T=1.0, kind="arithmetic"):
     # log-probabilities and dividing by their sum.
     return torch.softmax(mean_log_probs, dim=-1)
 
+# Step 3 - soft_cross_entropy
+def soft_cross_entropy(student_logits, soft_targets, T):
+    """
+    Compute cross-entropy between teacher soft targets and the
+    student's temperature-scaled probability distribution.
+
+    Args:
+        student_logits (torch.Tensor): Student model logits of shape
+            (batch, classes).
+        soft_targets (torch.Tensor): Teacher probability distributions
+            of the same shape as student_logits.
+        T (float): Positive temperature parameter.
+
+    Returns:
+        torch.Tensor: Mean soft cross-entropy loss as a scalar tensor.
+    """
+    if T <= 0:
+        raise ValueError("Temperature T must be a positive number.")
+
+    # Compute the student's log probabilities using temperature scaling.
+    log_probs = torch.log_softmax(student_logits / T, dim=-1)
+
+    # Calculate cross-entropy for each sample in the batch.
+    per_sample_loss = -torch.sum(soft_targets * log_probs, dim=-1)
+
+    # Return the mean loss across the batch.
+    return per_sample_loss.mean()
+
