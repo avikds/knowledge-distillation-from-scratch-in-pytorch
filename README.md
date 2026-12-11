@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** logit_matching_gradients
 - [x] **6.** jitter_images
 - [x] **7.** MLP
+- [x] **8.** train_hard
 
 ---
 

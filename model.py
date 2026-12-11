@@ -368,3 +368,152 @@ class MLP(nn.Module):
         # Return raw class logits without activation or dropout.
         return self.out(h)
 
+# Step 8 - train_hard
+def train_hard(
+    model,
+    X,
+    y,
+    steps,
+    lr=0.05,
+    batch_size=128,
+    max_shift=0,
+    max_norm=None,
+    seed=0
+):
+    """
+    Train a neural network using hard labels and SGD with momentum.
+
+    Supports optional image jittering and max-norm weight constraints.
+
+    Args:
+        model (nn.Module): Neural network to train.
+        X (torch.Tensor): Training images of shape (n, 784).
+        y (torch.Tensor): Integer class labels of shape (n,).
+        steps (int): Number of optimization steps.
+        lr (float): Learning rate for SGD. Defaults to 0.05.
+        batch_size (int): Number of samples per training batch.
+        max_shift (int): Maximum pixel displacement for image jittering.
+        max_norm (float or None): Maximum allowed L2 norm of each
+            incoming weight vector. None disables the constraint.
+        seed (int): Random seed for reproducible batch sampling
+            and image jittering.
+
+    Returns:
+        list[float]: Training loss values recorded at each step.
+    """
+    if max_norm is not None and max_norm <= 0:
+        raise ValueError("max_norm must be positive or None.")
+
+    # Create a dedicated random number generator.
+    g = torch.Generator().manual_seed(seed)
+
+    # Initialize SGD with momentum.
+    opt = torch.optim.SGD(
+        model.parameters(),
+        lr=lr,
+        momentum=0.9
+    )
+
+    # Store training losses.
+    losses = []
+
+    # Enable training mode, activating dropout.
+    model.train()
+
+    # Perform the specified number of optimization steps.
+    for _ in range(steps):
+
+        # Randomly sample a mini-batch with replacement.
+        ix = torch.randint(
+            0,
+            len(X),
+            (batch_size,),
+            generator=g
+        )
+
+        xb = X[ix]
+        yb = y[ix]
+
+        # Apply random image translations when requested.
+        if max_shift > 0:
+            xb = jitter_images(xb, max_shift, g)
+
+        # Forward pass and hard-label cross-entropy loss.
+        logits = model(xb)
+        loss = F.cross_entropy(logits, yb)
+
+        # Backpropagation and optimizer update.
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+        # Apply max-norm constraints after the optimizer update.
+        if max_norm is not None:
+            with torch.no_grad():
+
+                # Constrain incoming weight vectors in all three layers.
+                for layer in (model.fc1, model.fc2, model.out):
+
+                    # Calculate the L2 norm of every weight row.
+                    weight_norms = layer.weight.norm(
+                        p=2,
+                        dim=1,
+                        keepdim=True
+                    )
+
+                    # Scale down rows exceeding the maximum norm.
+                    scale = torch.clamp(
+                        max_norm / weight_norms.clamp_min(
+                            torch.finfo(weight_norms.dtype).tiny
+                        ),
+                        max=1.0
+                    )
+
+                    layer.weight.mul_(scale)
+
+        # Record the loss as a Python float.
+        losses.append(loss.item())
+
+    return losses
+
+
+def predict_logits(model, X):
+    """
+    Generate model logits without computing gradients.
+
+    Args:
+        model (nn.Module): Trained neural network.
+        X (torch.Tensor): Input images of shape (n, 784).
+
+    Returns:
+        torch.Tensor: Predicted logits of shape (n, 10).
+    """
+    # Switch to evaluation mode to disable dropout.
+    model.eval()
+
+    # Disable gradient computation during inference.
+    with torch.no_grad():
+        logits = model(X)
+
+    return logits
+
+
+def count_errors(logits, y):
+    """
+    Count the number of incorrect predictions.
+
+    Args:
+        logits (torch.Tensor): Model output logits of shape (n, classes).
+        y (torch.Tensor): Ground-truth labels of shape (n,).
+
+    Returns:
+        int: Number of incorrectly classified samples.
+    """
+    # Obtain the predicted class for each sample.
+    predictions = logits.argmax(dim=-1)
+
+    # Count predictions that differ from the true labels.
+    errors = (predictions != y).sum().item()
+
+    return int(errors)
+
