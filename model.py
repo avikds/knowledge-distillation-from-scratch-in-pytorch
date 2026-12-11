@@ -198,3 +198,90 @@ def logit_matching_gradients(student_logits, teacher_logits, T):
 
     return exact, approx
 
+# Step 6 - jitter_images
+def jitter_images(images, max_shift=2, generator=None):
+    """
+    Randomly shift each flattened 28x28 MNIST image vertically
+    and horizontally, filling newly exposed areas with zeros.
+
+    Args:
+        images (torch.Tensor): Input images of shape (B, 784).
+        max_shift (int): Maximum absolute pixel displacement
+            in either direction. Defaults to 2.
+        generator (torch.Generator, optional): Random number
+            generator for reproducible shifts.
+
+    Returns:
+        torch.Tensor: Shifted images of shape (B, 784).
+    """
+    if images.ndim != 2 or images.shape[1] != 784:
+        raise ValueError("images must have shape (B, 784).")
+
+    if max_shift < 0:
+        raise ValueError("max_shift must be non-negative.")
+
+    batch_size = images.shape[0]
+
+    # Determine the device used by the random number generator.
+    random_device = (
+        generator.device if generator is not None else images.device
+    )
+
+    # Draw vertical shifts first, followed by horizontal shifts.
+    # Each shift is an integer in the inclusive range
+    # [-max_shift, max_shift].
+    dy = torch.randint(
+        -max_shift,
+        max_shift + 1,
+        (batch_size,),
+        generator=generator,
+        device=random_device
+    ).to(images.device)
+
+    dx = torch.randint(
+        -max_shift,
+        max_shift + 1,
+        (batch_size,),
+        generator=generator,
+        device=random_device
+    ).to(images.device)
+
+    # Restore the original 28x28 image dimensions.
+    images_2d = images.reshape(batch_size, 28, 28)
+
+    # Add zero padding around every image.
+    padded_images = F.pad(
+        images_2d,
+        (max_shift, max_shift, max_shift, max_shift),
+        mode="constant",
+        value=0.0
+    )
+
+    # Create row and column indices for the shifted images.
+    # Subtracting dy and dx determines the corresponding
+    # source pixel for each output position.
+    rows = (
+        torch.arange(28, device=images.device).view(1, 28, 1)
+        - dy.view(batch_size, 1, 1)
+        + max_shift
+    )
+
+    cols = (
+        torch.arange(28, device=images.device).view(1, 1, 28)
+        - dx.view(batch_size, 1, 1)
+        + max_shift
+    )
+
+    # Generate batch indices for vectorized image indexing.
+    batch_indices = torch.arange(
+        batch_size, device=images.device
+    ).view(batch_size, 1, 1)
+
+    # Extract the shifted 28x28 regions from the padded images.
+    shifted_images = padded_images[
+        batch_indices, rows, cols
+    ]
+
+    # Flatten the shifted images back to shape (B, 784).
+    return shifted_images.reshape(batch_size, 784)
+

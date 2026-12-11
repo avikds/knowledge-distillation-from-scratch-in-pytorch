@@ -15,6 +15,7 @@ python scaffold.py
 - [x] **3.** soft_cross_entropy
 - [x] **4.** distillation_loss
 - [x] **5.** logit_matching_gradients
+- [x] **6.** jitter_images
 
 ---
 
