@@ -106,3 +106,42 @@ def soft_cross_entropy(student_logits, soft_targets, T):
     # Return the mean loss across the batch.
     return per_sample_loss.mean()
 
+# Step 4 - distillation_loss
+import torch.nn.functional as F
+
+
+def distillation_loss(student_logits, soft_targets, labels, T, hard_weight=0.1):
+    """
+    Compute the combined knowledge distillation loss.
+
+    The total loss consists of:
+        1. Temperature-scaled soft-target cross-entropy, multiplied by T^2.
+        2. Hard-label cross-entropy, weighted by hard_weight.
+
+    Args:
+        student_logits (torch.Tensor): Student model logits of shape
+            (batch, classes).
+        soft_targets (torch.Tensor): Teacher soft probability distributions
+            of the same shape as student_logits.
+        labels (torch.Tensor): Ground-truth class indices of shape (batch,).
+        T (float): Positive temperature parameter.
+        hard_weight (float): Weight assigned to the hard-label loss.
+            Defaults to 0.1.
+
+    Returns:
+        torch.Tensor: Combined scalar distillation loss.
+    """
+    # Compute the soft-target cross-entropy at temperature T.
+    soft_loss = soft_cross_entropy(student_logits, soft_targets, T)
+
+    # Apply T^2 scaling to the soft-target loss.
+    soft_loss = (T ** 2) * soft_loss
+
+    # Compute the standard cross-entropy using the original logits.
+    hard_loss = F.cross_entropy(student_logits, labels)
+
+    # Combine the soft-target and hard-label objectives.
+    total_loss = soft_loss + hard_weight * hard_loss
+
+    return total_loss
+

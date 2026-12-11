@@ -13,6 +13,7 @@ python scaffold.py
 - [x] **1.** softmax_with_temperature
 - [x] **2.** ensemble_soft_targets
 - [x] **3.** soft_cross_entropy
+- [x] **4.** distillation_loss
 
 ---
 
