@@ -609,3 +609,73 @@ def train_distilled(
 
     return losses
 
+# Step 10 - errors_by_class
+def omit_digits(X, y, soft_targets, digits):
+    """
+    Remove examples belonging to specified digit classes from
+    the transfer dataset.
+
+    The same filtering mask is applied to images, labels,
+    and teacher soft targets to preserve their alignment.
+
+    Args:
+        X (torch.Tensor): Input images of shape (n, 784).
+        y (torch.Tensor): True labels of shape (n,).
+        soft_targets (torch.Tensor): Teacher soft targets of shape (n, 10).
+        digits (list[int]): Digit classes to exclude.
+
+    Returns:
+        tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            Filtered images, labels, and soft targets.
+    """
+    # Convert the omitted digit classes into a tensor on the same device.
+    omitted_digits = torch.as_tensor(
+        digits,
+        dtype=y.dtype,
+        device=y.device
+    )
+
+    # Keep only examples whose labels are not in the omitted digit list.
+    keep_mask = ~torch.isin(y, omitted_digits)
+
+    # Apply the same mask to all three tensors.
+    X_kept = X[keep_mask]
+    y_kept = y[keep_mask]
+    soft_kept = soft_targets[keep_mask]
+
+    return X_kept, y_kept, soft_kept
+
+
+def errors_by_class(logits, y, n_classes=10):
+    """
+    Count total classification errors and errors for each true class.
+
+    Args:
+        logits (torch.Tensor): Model output logits of shape
+            (n, n_classes).
+        y (torch.Tensor): Ground-truth labels of shape (n,).
+        n_classes (int): Number of output classes. Defaults to 10.
+
+    Returns:
+        tuple[int, list[int]]:
+            - total: Total number of incorrect predictions.
+            - per_class: List containing the number of errors
+              for each true class.
+    """
+    # Obtain predicted class indices.
+    predictions = logits.argmax(dim=-1)
+
+    # Identify incorrectly classified examples.
+    incorrect = predictions != y
+
+    # Count the total number of classification errors.
+    total = int(incorrect.sum().item())
+
+    # Count errors separately for each true class.
+    per_class = [
+        int((incorrect & (y == c)).sum().item())
+        for c in range(n_classes)
+    ]
+
+    return total, per_class
+

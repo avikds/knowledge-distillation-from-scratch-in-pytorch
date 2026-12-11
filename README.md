@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** MLP
 - [x] **8.** train_hard
 - [x] **9.** train_distilled
+- [x] **10.** errors_by_class
 
 ---
 
