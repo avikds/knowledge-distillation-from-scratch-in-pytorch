@@ -517,3 +517,95 @@ def count_errors(logits, y):
 
     return int(errors)
 
+# Step 9 - train_distilled
+def train_distilled(
+    student,
+    X,
+    soft_targets,
+    y,
+    steps,
+    T,
+    hard_weight=0.1,
+    lr=0.05,
+    batch_size=128,
+    seed=0
+):
+    """
+    Train a student neural network using knowledge distillation.
+
+    The student learns from the teacher's soft probability distributions
+    combined with the original hard labels.
+
+    Args:
+        student (nn.Module): Student neural network to train.
+        X (torch.Tensor): Transfer images of shape (n, 784).
+        soft_targets (torch.Tensor): Teacher's soft probability
+            distributions of shape (n, 10).
+        y (torch.Tensor): Ground-truth labels of shape (n,).
+        steps (int): Number of optimization steps.
+        T (float): Temperature used for knowledge distillation.
+        hard_weight (float): Weight assigned to the hard-label loss.
+            Defaults to 0.1.
+        lr (float): Learning rate for SGD. Defaults to 0.05.
+        batch_size (int): Number of samples per training batch.
+            Defaults to 128.
+        seed (int): Random seed for reproducible batch sampling.
+            Defaults to 0.
+
+    Returns:
+        list[float]: Training loss values recorded at each step.
+    """
+    # Create a dedicated random number generator.
+    g = torch.Generator().manual_seed(seed)
+
+    # Initialize SGD optimizer with momentum.
+    opt = torch.optim.SGD(
+        student.parameters(),
+        lr=lr,
+        momentum=0.9
+    )
+
+    # Store training losses.
+    losses = []
+
+    # Enable training mode.
+    student.train()
+
+    # Perform the specified number of optimization steps.
+    for _ in range(steps):
+
+        # Randomly sample a mini-batch from the transfer set.
+        ix = torch.randint(
+            0,
+            len(X),
+            (batch_size,),
+            generator=g
+        )
+
+        # Retrieve the corresponding images, soft targets, and labels.
+        xb = X[ix]
+        soft_batch = soft_targets[ix]
+        yb = y[ix]
+
+        # Forward pass through the student network.
+        student_logits = student(xb)
+
+        # Compute the combined knowledge distillation loss.
+        loss = distillation_loss(
+            student_logits,
+            soft_batch,
+            yb,
+            T,
+            hard_weight
+        )
+
+        # Backpropagation and optimizer update.
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+        # Record the loss as a Python float.
+        losses.append(loss.item())
+
+    return losses
+
