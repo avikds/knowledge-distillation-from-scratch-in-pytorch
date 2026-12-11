@@ -285,3 +285,86 @@ def jitter_images(images, max_shift=2, generator=None):
     # Flatten the shifted images back to shape (B, 784).
     return shifted_images.reshape(batch_size, 784)
 
+# Step 7 - MLP
+import torch.nn as nn
+
+
+class MLP(nn.Module):
+    """
+    Multi-Layer Perceptron for MNIST classification.
+
+    Architecture:
+        Input (784)
+            -> Dropout (p_input)
+            -> Fully Connected Layer 1
+            -> ReLU
+            -> Dropout (p_hidden)
+            -> Fully Connected Layer 2
+            -> ReLU
+            -> Dropout (p_hidden)
+            -> Output Layer (10 logits)
+    """
+
+    def __init__(self, hidden=100, p_input=0.0, p_hidden=0.0):
+        """
+        Initialize the MLP architecture.
+
+        Args:
+            hidden (int): Number of neurons in each hidden layer.
+            p_input (float): Dropout probability for the input layer.
+            p_hidden (float): Dropout probability for both hidden layers.
+        """
+        super().__init__()
+
+        # Store dropout probabilities.
+        self.p_input = p_input
+        self.p_hidden = p_hidden
+
+        # First fully connected layer: 784 -> hidden.
+        self.fc1 = nn.Linear(784, hidden)
+
+        # Second fully connected layer: hidden -> hidden.
+        self.fc2 = nn.Linear(hidden, hidden)
+
+        # Output layer: hidden -> 10 classes.
+        self.out = nn.Linear(hidden, 10)
+
+    def forward(self, x):
+        """
+        Perform a forward pass through the network.
+
+        Args:
+            x (torch.Tensor): Input images of shape (B, 784).
+
+        Returns:
+            torch.Tensor: Classification logits of shape (B, 10).
+        """
+
+        # Apply dropout to the input.
+        x = F.dropout(
+            x,
+            p=self.p_input,
+            training=self.training
+        )
+
+        # First hidden layer: Linear -> ReLU -> Dropout.
+        h = self.fc1(x)
+        h = F.relu(h)
+        h = F.dropout(
+            h,
+            p=self.p_hidden,
+            training=self.training
+        )
+
+        # Second hidden layer: Linear -> ReLU -> Dropout.
+        h = self.fc2(h)
+        h = F.relu(h)
+        h = F.dropout(
+            h,
+            p=self.p_hidden,
+            training=self.training
+        )
+
+        # Return raw class logits without activation or dropout.
+        return self.out(h)
+

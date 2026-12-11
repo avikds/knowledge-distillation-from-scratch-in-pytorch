@@ -16,6 +16,7 @@ python scaffold.py
 - [x] **4.** distillation_loss
 - [x] **5.** logit_matching_gradients
 - [x] **6.** jitter_images
+- [x] **7.** MLP
 
 ---
 
