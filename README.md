@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** ensemble_soft_targets
 - [x] **3.** soft_cross_entropy
 - [x] **4.** distillation_loss
+- [x] **5.** logit_matching_gradients
 
 ---
 

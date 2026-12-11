@@ -145,3 +145,56 @@ def distillation_loss(student_logits, soft_targets, labels, T, hard_weight=0.1):
 
     return total_loss
 
+# Step 5 - logit_matching_gradients
+def logit_matching_gradients(student_logits, teacher_logits, T):
+    """
+    Compute the exact and high-temperature approximate gradients
+    of the soft-target cross-entropy loss with respect to student logits.
+
+    Args:
+        student_logits (torch.Tensor): Student logits of shape
+            (batch, classes).
+        teacher_logits (torch.Tensor): Teacher logits of the same shape.
+        T (float): Positive temperature parameter.
+
+    Returns:
+        tuple[torch.Tensor, torch.Tensor]:
+            - exact: Exact gradient (q - p) / T.
+            - approx: High-temperature approximation
+              (z_centered - v_centered) / (N * T^2).
+    """
+    if T <= 0:
+        raise ValueError("Temperature T must be a positive number.")
+
+    if student_logits.shape != teacher_logits.shape:
+        raise ValueError(
+            "Student and teacher logits must have the same shape."
+        )
+
+    # Calculate the temperature-scaled probability distributions.
+    q = softmax_with_temperature(student_logits, T)
+    p = softmax_with_temperature(teacher_logits, T)
+
+    # Compute the exact gradient for each training example.
+    exact = (q - p) / T
+
+    # Get the number of classes.
+    num_classes = student_logits.shape[-1]
+
+    # Zero-center the student and teacher logits independently
+    # along the class dimension for every training example.
+    student_centered = (
+        student_logits - student_logits.mean(dim=-1, keepdim=True)
+    )
+
+    teacher_centered = (
+        teacher_logits - teacher_logits.mean(dim=-1, keepdim=True)
+    )
+
+    # Compute the high-temperature gradient approximation.
+    approx = (
+        student_centered - teacher_centered
+    ) / (num_classes * T ** 2)
+
+    return exact, approx
+
