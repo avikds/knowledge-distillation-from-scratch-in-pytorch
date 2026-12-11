@@ -679,3 +679,91 @@ def errors_by_class(logits, y, n_classes=10):
 
     return total, per_class
 
+# Step 11 - best_bias_shift
+def best_bias_shift(logits, y, classes, deltas):
+    """
+    Find the output-logit bias shift that minimizes classification errors.
+
+    The specified delta is added to the logits of every class in
+    `classes`, while all other class logits remain unchanged.
+
+    Args:
+        logits (torch.Tensor): Model logits of shape (n, n_classes).
+        y (torch.Tensor): Ground-truth labels of shape (n,).
+        classes (list[int]): Class indices whose logits should be shifted.
+        deltas (list[float]): Candidate bias shifts to evaluate.
+
+    Returns:
+        tuple[float, int]:
+            - best_delta: Candidate shift producing the fewest errors.
+            - best_errors: Minimum number of classification errors.
+
+        If multiple shifts produce the same minimum error, the first
+        candidate in `deltas` is selected.
+    """
+    if not deltas:
+        raise ValueError("deltas must contain at least one candidate.")
+
+    # Convert class indices to a tensor on the same device as the logits.
+    class_indices = torch.as_tensor(
+        classes,
+        dtype=torch.long,
+        device=logits.device
+    )
+
+    best_delta = None
+    best_errors = None
+
+    # Evaluate candidate shifts in their original order.
+    for delta in deltas:
+
+        # Create a copy so the original logits remain unchanged.
+        adjusted_logits = logits.clone()
+
+        # Apply the candidate shift only to the specified classes.
+        adjusted_logits[:, class_indices] = (
+            adjusted_logits[:, class_indices] + delta
+        )
+
+        # Count classification errors using the previously implemented
+        # errors_by_class() function from Step 10.
+        total_errors, _ = errors_by_class(
+            adjusted_logits,
+            y,
+            n_classes=logits.shape[-1]
+        )
+
+        # Update the best result only when strictly fewer errors occur.
+        # Using < instead of <= preserves the first candidate on ties.
+        if best_errors is None or total_errors < best_errors:
+            best_delta = delta
+            best_errors = total_errors
+
+    return best_delta, best_errors
+
+
+def shift_output_bias(model, classes, delta):
+    """
+    Shift the output biases of selected classes in a trained MLP.
+
+    The adjustment is performed in place without tracking gradients.
+
+    Args:
+        model (MLP): Trained neural network.
+        classes (list[int]): Output class indices to adjust.
+        delta (float): Amount to add to the selected biases.
+
+    Returns:
+        None
+    """
+    # Convert class indices to a tensor on the bias device.
+    class_indices = torch.as_tensor(
+        classes,
+        dtype=torch.long,
+        device=model.out.bias.device
+    )
+
+    # Modify the selected output biases without tracking gradients.
+    with torch.no_grad():
+        model.out.bias[class_indices] += delta
+

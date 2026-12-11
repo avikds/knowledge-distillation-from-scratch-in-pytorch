@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** train_hard
 - [x] **9.** train_distilled
 - [x] **10.** errors_by_class
+- [x] **11.** best_bias_shift
 
 ---
 
